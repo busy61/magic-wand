@@ -26,7 +26,7 @@ Formlabs China Hackathon 2026（12-04~06 深圳）的 demo：拿魔杖指向一�
 
 ## 约束
 
-- 硬件：AtomS3R（ESP32-S3，只支持 2.4 GHz Wi-Fi，屏幕本身就是按键 BtnA）+ Atomic Battery Base（200 mAh，电池电压接 G8）+ Unit RGB（3 颗 SK6812，信号接 G2）+ Seeed Grove 振动马达（SIG 接 G1，高电平转）。接线来自 memory `hackathon-magic-wand.md`（11-29）。
+- 硬件：AtomS3R（ESP32-S3，只支持 2.4 GHz Wi-Fi；显示屏下方有一个按键 BtnA，接 G41、低电平有效（M5 文档 PinMap、M5GFX `m5atoms3r.json`），是否靠按压屏幕本身来触发是推断，到货确认）+ Atomic Battery Base（200 mAh，电池电压接 G8）+ Unit RGB（3 颗 SK6812，信号接 G2）+ Seeed Grove 振动马达（SIG 接 G1，高电平转）。接线来自 memory `hackathon-magic-wand.md`（11-29）。
 - 传感器：M5Unified 0.3.1 已经为 AtomS3R 做了轴向重映射（`src/utility/IMU_Class.inl:110-114`）。BMM150 挂在 BMI270 的 AUX 口上，ODR 30 Hz（`src/utility/imu/BMI270_Class.inl:85`），所以 100 Hz 的数据里磁力计每 3~4 帧才更新一次。磁力计读数是原始值乘一个常数，没有用 BMM150 的出厂 trim 做补偿（`BMI270_Class.inl:151-163`），所以 hub 必须自己校准。
 - 库版本钉死：M5Unified 0.3.1、M5GFX 0.3.1（两者都是 2026-11-29 发布的）。
 - 办公网：2.4 GHz，能 ping 通（用户 11-30 说的）。按 WPA2 密码登录来写；如果办公网要网页登录或工号登录，就改用手机热点。
