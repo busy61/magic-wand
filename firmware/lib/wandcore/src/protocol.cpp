@@ -79,7 +79,11 @@ size_t formatHello(char* buf, size_t cap, const char* id, const char* fw, const 
 
 Command parseCommand(const char* data, size_t len) {
   char line[64];
-  if (data == nullptr || len >= sizeof line) return Command{};
+  if (data == nullptr) return Command{};
+  if (len >= sizeof line) {
+    if (len < 4 || strncmp(data, "TXT,", 4) != 0) return Command{};
+    len = 4 + kTxtMax;
+  }
   memcpy(line, data, len);
   line[len] = '\0';
   len = strlen(line);

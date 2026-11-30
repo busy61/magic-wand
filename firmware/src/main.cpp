@@ -72,8 +72,9 @@ void receiveCommands() {
   while (udp.parsePacket() > 0) {
     char buf[64];
     int n = udp.read(reinterpret_cast<uint8_t*>(buf), sizeof buf);
+    // parsePacket() returns 0 while a datagram is partly unread, so one oversize packet would block every later command.
+    udp.clear();
     if (n <= 0) continue;
-    // A datagram longer than buf arrives truncated to 64 bytes, which parseCommand rejects.
     wand::Command c = wand::parseCommand(buf, static_cast<size_t>(n));
     if (c.type == wand::CmdType::Invalid) continue;
     hubLink.onCommand(millis(), static_cast<uint32_t>(udp.remoteIP()));
@@ -129,6 +130,8 @@ void stopVibIfDue() {
 }
 
 void drawScreen(uint32_t now) {
+  if (now - lastDrawMs < 500) return;
+  lastDrawMs = now;
   bool connected = WiFi.status() == WL_CONNECTED;
   String status = String("WiFi ") + (connected ? WiFi.SSID() : String("connecting")) + "\n";
   status += "IP " + (connected ? WiFi.localIP().toString() : String("-")) + "\n";
@@ -136,9 +139,8 @@ void drawScreen(uint32_t now) {
   status += "\nbat " + String(batMv) + " mV\n";
   if (!imuOk) status += "IMU FAIL\n";
   String screen = status + txt;
-  if (screen == lastScreen || now - lastDrawMs < 500) return;
+  if (screen == lastScreen) return;
   lastScreen = screen;
-  lastDrawMs = now;
   M5.Display.fillScreen(TFT_BLACK);
   M5.Display.setCursor(0, 0);
   M5.Display.setTextSize(1);
@@ -197,4 +199,6 @@ void loop() {
   beacon(millis());
   stopVibIfDue();
   drawScreen(millis());
+  // Without a yield core 1 spins flat out between 10 ms ticks and drains the 200 mAh battery; FreeRTOS tick is 1 ms.
+  delay(1);
 }

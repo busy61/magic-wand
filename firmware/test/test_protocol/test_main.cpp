@@ -91,6 +91,16 @@ void test_parse_txt() {
   TEST_ASSERT_EQUAL_STRING(std::string(20, 'x').c_str(), parse(longTxt.c_str()).text);
 }
 
+void test_parse_txt_oversize_packet_truncates() {
+  std::string pkt = "TXT," + std::string(100, 'y') + "\n";
+  Command c = parseCommand(pkt.c_str(), 64);
+  TEST_ASSERT_TRUE(c.type == CmdType::Txt);
+  TEST_ASSERT_EQUAL_STRING(std::string(20, 'y').c_str(), c.text);
+  c = parseCommand(pkt.c_str(), pkt.size());
+  TEST_ASSERT_TRUE(c.type == CmdType::Txt);
+  TEST_ASSERT_EQUAL_STRING(std::string(20, 'y').c_str(), c.text);
+}
+
 void test_parse_garbage() {
   TEST_ASSERT_TRUE(parse("").type == CmdType::Invalid);
   TEST_ASSERT_TRUE(parse("HELLO").type == CmdType::Invalid);
@@ -111,6 +121,7 @@ int main(int, char**) {
   RUN_TEST(test_parse_vib);
   RUN_TEST(test_parse_vib_invalid);
   RUN_TEST(test_parse_txt);
+  RUN_TEST(test_parse_txt_oversize_packet_truncates);
   RUN_TEST(test_parse_garbage);
   return UNITY_END();
 }
