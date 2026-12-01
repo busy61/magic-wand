@@ -4,6 +4,8 @@ from dataclasses import dataclass
 
 from .protocol import Hello, Packet, Sample, Status, parse_packet
 
+REBOOT_BACKSTEP_US = 1_000_000
+
 
 @dataclass
 class WandState:
@@ -15,6 +17,7 @@ class WandState:
     received: int = 0
     lost: int = 0
     dropped_dup: int = 0
+    stale: int = 0
     bad: int = 0
     next_ping: float = 0.0
 
@@ -43,6 +46,7 @@ class WandRegistry:
             w.wand_id = packet.wand_id
         if isinstance(packet, Hello):
             w.next_ping = now
+            w.last_seq = w.last_t_us = None
         if isinstance(packet, Sample) and not self._track(w, packet):
             return None
         return packet
@@ -50,14 +54,17 @@ class WandRegistry:
     def _track(self, w: WandState, s: Sample) -> bool:
         w.received += 1
         prev_seq, prev_t_us = w.last_seq, w.last_t_us
+        if prev_seq is None or prev_t_us is None or s.t_us < prev_t_us - REBOOT_BACKSTEP_US:
+            w.last_seq, w.last_t_us = s.seq, s.t_us
+            return True
+        # A small step back is a duplicated or reordered datagram, not a reboot (a rebooted wand
+        # re-sends HELLO first); passing it on would give fusion dt <= 0 and restart the AHRS.
+        if s.seq <= prev_seq:
+            w.stale += 1
+            return False
         # Tracking follows every D frame, dropped ones included, so a dropped
         # catch-up frame's seq is not later counted as lost.
         w.last_seq, w.last_t_us = s.seq, s.t_us
-        if prev_seq is None or prev_t_us is None:
-            return True
-        # The wand rebooted and restarted seq and t_us; a negative gap is not a catch-up frame.
-        if s.seq <= prev_seq or s.t_us < prev_t_us:
-            return True
         if s.seq > prev_seq + 1:
             w.lost += s.seq - prev_seq - 1
         if s.t_us - prev_t_us < self.dup_gap_us:

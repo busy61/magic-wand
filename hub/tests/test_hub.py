@@ -212,7 +212,7 @@ def test_expire_logs_link_stats(make_hub, caplog):
         feed(hub, IP, frames[:2] + frames[3:], NOW)
         hub.handle_datagram(IP, b"garbage", NOW)
         hub.tick(NOW + 5.0)
-    assert "wand 10.0.0.5 gone received=4 lost=1 dup=0 bad=1" in caplog.text
+    assert "wand 10.0.0.5 gone received=4 lost=1 dup=0 stale=0 bad=1" in caplog.text
 
 
 def test_feedback_goes_to_casting_wand(make_hub):

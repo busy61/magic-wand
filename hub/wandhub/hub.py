@@ -86,8 +86,8 @@ class Hub:
             self.sessions.pop(ip, None)
             self.feedback.drop(ip)
             log.info(
-                "wand %s gone received=%d lost=%d dup=%d bad=%d",
-                ip, st.received, st.lost, st.dropped_dup, st.bad,
+                "wand %s gone received=%d lost=%d dup=%d stale=%d bad=%d",
+                ip, st.received, st.lost, st.dropped_dup, st.stale, st.bad,
             )
 
     def give_feedback(self, ip: str, items: list[Item], now: float) -> None:

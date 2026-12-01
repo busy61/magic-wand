@@ -110,3 +110,29 @@ def test_expire_after_5s():
     assert reg.expire(105.0) == [IP]
     assert IP not in reg.wands
     assert reg.due_pings(105.0) == []
+
+
+def test_duplicated_datagram_is_dropped():
+    reg = registry()
+    reg.on_datagram(IP, data(10, 100000), 100.0)
+    assert reg.on_datagram(IP, data(10, 100000), 100.0) is None
+    assert isinstance(reg.on_datagram(IP, data(11, 110000), 100.0), Sample)
+    assert reg.wands[IP].lost == 0
+    assert reg.wands[IP].stale == 1
+
+
+def test_reordered_datagram_is_dropped():
+    reg = registry()
+    reg.on_datagram(IP, data(10, 100000), 100.0)
+    reg.on_datagram(IP, data(12, 120000), 100.0)
+    assert reg.on_datagram(IP, data(11, 110000), 100.0) is None
+    assert isinstance(reg.on_datagram(IP, data(13, 130000), 100.0), Sample)
+    assert reg.wands[IP].lost == 1
+
+
+def test_hello_resets_tracking():
+    reg = registry()
+    reg.on_datagram(IP, data(300, 4_000_000), 100.0)
+    reg.on_datagram(IP, HELLO, 101.0)
+    assert isinstance(reg.on_datagram(IP, data(0, 4_500_000), 101.5), Sample)
+    assert reg.wands[IP].lost == 0
