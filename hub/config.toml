@@ -1,0 +1,71 @@
+[net]
+listen_host = "0.0.0.0"
+hub_port = 5005
+wand_port = 5006
+ping_period_s = 0.5
+wand_expire_s = 5.0
+dup_gap_us = 2000
+
+[segment]
+min_s = 0.15
+max_s = 3.0
+
+[axes]
+tip = [1.0, 0.0, 0.0]
+up = [0.0, 0.0, 1.0]
+
+[fusion]
+gain = 0.5
+
+[recognizer]
+kind = "rules"
+
+[recognizer.rules]
+angle_min_deg = 30.0
+dominance = 2.0
+circle_min_rate_dps = 60.0
+circle_min_sweep_deg = 300.0
+tap_peak_g = 1.5
+tap_gap_min_s = 0.1
+tap_gap_max_s = 0.6
+tap_max_angle_deg = 30.0
+baseline_samples = 5
+
+[pointing]
+enabled = true
+half_width_deg = 30.0
+
+[gestures]
+flick_up = { device = "light", action = "on" }
+flick_down = { device = "light", action = "off" }
+swipe_right = { device = "curtain", action = "open" }
+swipe_left = { device = "curtain", action = "close" }
+double_tap = { device = "clerk", action = "photo" }
+circle = { device = "clerk", action = "print" }
+
+[devices.light]
+adapter = "log"
+color = [255, 180, 0]
+
+[devices.curtain]
+adapter = "log"
+color = [0, 80, 255]
+
+[devices.clerk]
+adapter = "log"
+color = [160, 0, 255]
+
+[feedback]
+press_color = [255, 255, 255]
+press_vib_ms = 40
+success_vib_ms = 120
+success_hold_s = 1.5
+fail_color = [255, 0, 0]
+fail_vib_ms = 80
+fail_vib_gap_s = 0.15
+fail_hold_s = 1.0
+calib_color = [0, 255, 0]
+record_vib_ms = 60
+
+[record]
+data_dir = "data"
