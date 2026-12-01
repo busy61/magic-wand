@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include "hub_link.h"
+#include "status_led.h"
 #include "ticker.h"
 
 static constexpr uint32_t kHubA = 0x1701A8C0u;
@@ -72,6 +73,23 @@ void test_ticker_resyncs_after_long_stall() {
   TEST_ASSERT_TRUE(t.due(110000));
 }
 
+void test_status_wifi_down_wins() {
+  TEST_ASSERT_TRUE(wand::StatusLed::WifiDown == wand::statusLed(false, false, 0));
+  TEST_ASSERT_TRUE(wand::StatusLed::WifiDown == wand::statusLed(false, true, 0));
+}
+
+void test_status_streaming_leaves_led_to_hub() {
+  TEST_ASSERT_TRUE(wand::StatusLed::HubOwned == wand::statusLed(true, true, 50));
+}
+
+void test_status_searching_blinks_100ms_each_second() {
+  TEST_ASSERT_TRUE(wand::StatusLed::SearchOn == wand::statusLed(true, false, 0));
+  TEST_ASSERT_TRUE(wand::StatusLed::SearchOn == wand::statusLed(true, false, 99));
+  TEST_ASSERT_TRUE(wand::StatusLed::SearchOff == wand::statusLed(true, false, 100));
+  TEST_ASSERT_TRUE(wand::StatusLed::SearchOff == wand::statusLed(true, false, 999));
+  TEST_ASSERT_TRUE(wand::StatusLed::SearchOn == wand::statusLed(true, false, 1000));
+}
+
 int main(int, char**) {
   UNITY_BEGIN();
   RUN_TEST(test_link_starts_searching);
@@ -82,5 +100,8 @@ int main(int, char**) {
   RUN_TEST(test_ticker_fires_once_per_period);
   RUN_TEST(test_ticker_catches_up_small_lag);
   RUN_TEST(test_ticker_resyncs_after_long_stall);
+  RUN_TEST(test_status_wifi_down_wins);
+  RUN_TEST(test_status_streaming_leaves_led_to_hub);
+  RUN_TEST(test_status_searching_blinks_100ms_each_second);
   return UNITY_END();
 }

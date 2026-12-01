@@ -14,6 +14,7 @@ constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 5000;
 constexpr uint8_t PIN_LED = 2;
 constexpr uint8_t PIN_VIB = 1;
 constexpr uint8_t PIN_BAT = 8;
+constexpr uint8_t PIN_BTN = 41;
 
 constexpr uint16_t LED_COUNT = 3;
 // Battery base boost tops out at 5 V / 300 mA; full-white LEDs plus motor and Wi-Fi TX may brown out.

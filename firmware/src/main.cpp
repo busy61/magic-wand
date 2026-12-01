@@ -10,6 +10,7 @@
 #include "hub_link.h"
 #include "protocol.h"
 #include "secrets.h"
+#include "status_led.h"
 #include "ticker.h"
 
 namespace {
@@ -30,9 +31,7 @@ uint32_t vibUntilMs = 0;
 uint32_t lastBeaconMs = 0;
 int batMv = 0;
 bool wasStreaming = false;
-char txt[wand::kTxtMax + 1] = "";
-String lastScreen;
-uint32_t lastDrawMs = 0;
+wand::StatusLed shownStatus = wand::StatusLed::HubOwned;
 
 void send(const IPAddress& ip, const char* buf, size_t n) {
   if (n == 0) return;
@@ -51,6 +50,22 @@ void setLed(uint8_t r, uint8_t g, uint8_t b) {
   strip.show();
 }
 
+void showStatus(wand::StatusLed s) {
+  if (s == shownStatus) return;
+  shownStatus = s;
+  switch (s) {
+    case wand::StatusLed::WifiDown:
+      setLed(40, 15, 0);
+      break;
+    case wand::StatusLed::SearchOn:
+      setLed(0, 0, 40);
+      break;
+    default:
+      setLed(0, 0, 0);
+      break;
+  }
+}
+
 void applyCommand(const wand::Command& c) {
   switch (c.type) {
     case wand::CmdType::Led:
@@ -59,9 +74,6 @@ void applyCommand(const wand::Command& c) {
     case wand::CmdType::Vib:
       setVib(c.vib_ms > 0);
       vibUntilMs = millis() + c.vib_ms;
-      break;
-    case wand::CmdType::Txt:
-      strncpy(txt, c.text, sizeof txt - 1);
       break;
     default:
       break;
@@ -77,6 +89,8 @@ void receiveCommands() {
     if (n <= 0) continue;
     wand::Command c = wand::parseCommand(buf, static_cast<size_t>(n));
     if (c.type == wand::CmdType::Invalid) continue;
+    // Clear the status blink before the hub's first command, or a later status update would overwrite its LED.
+    if (!hubLink.streaming()) showStatus(wand::StatusLed::HubOwned);
     hubLink.onCommand(millis(), static_cast<uint32_t>(udp.remoteIP()));
     applyCommand(c);
   }
@@ -85,9 +99,8 @@ void receiveCommands() {
 void handleLinkDrop() {
   bool streaming = hubLink.streaming();
   if (wasStreaming && !streaming) {
-    setLed(0, 0, 0);
+    showStatus(wand::StatusLed::SearchOff);
     setVib(false);
-    txt[0] = '\0';
     Serial.println("hub lost, searching");
   } else if (!wasStreaming && streaming) {
     Serial.printf("hub=%s\n", IPAddress(hubLink.hubIp()).toString().c_str());
@@ -97,6 +110,8 @@ void handleLinkDrop() {
 
 void sampleAndSend() {
   M5.update();
+  // M5Unified 0.3.1 maps no button for AtomS3R-Ext (M5Unified.inl:3082-3089); feed G41 in to keep its debounce.
+  M5.BtnA.setRawState(millis(), digitalRead(PIN_BTN) == LOW);
   if (!hubLink.streaming()) return;
   auto mask = M5.Imu.update();
   m5::imu_data_t d;
@@ -129,34 +144,16 @@ void stopVibIfDue() {
   if (vibOn && static_cast<int32_t>(millis() - vibUntilMs) >= 0) setVib(false);
 }
 
-void drawScreen(uint32_t now) {
-  if (now - lastDrawMs < 500) return;
-  lastDrawMs = now;
-  bool connected = WiFi.status() == WL_CONNECTED;
-  String status = String("WiFi ") + (connected ? WiFi.SSID() : String("connecting")) + "\n";
-  status += "IP " + (connected ? WiFi.localIP().toString() : String("-")) + "\n";
-  status += hubLink.streaming() ? "hub " + IPAddress(hubLink.hubIp()).toString() : String("SEARCHING");
-  status += "\nbat " + String(batMv) + " mV\n";
-  if (!imuOk) status += "IMU FAIL\n";
-  String screen = status + txt;
-  if (screen == lastScreen) return;
-  lastScreen = screen;
-  M5.Display.fillScreen(TFT_BLACK);
-  M5.Display.setCursor(0, 0);
-  M5.Display.setTextSize(1);
-  M5.Display.print(status);
-  M5.Display.setTextSize(2);
-  M5.Display.print(txt);
-}
-
 }  // namespace
 
 void setup() {
   M5.begin(M5.config());
   Serial.begin(115200);
   imuOk = M5.Imu.isEnabled();
-  Serial.printf("board=%d (AtomS3R=%d) imu=%d\n", static_cast<int>(M5.getBoard()),
-                static_cast<int>(m5::board_t::board_M5AtomS3R), imuOk ? 1 : 0);
+  Serial.printf("board=%d (AtomS3RExt=%d) imu=%d\n", static_cast<int>(M5.getBoard()),
+                static_cast<int>(m5::board_t::board_M5AtomS3RExt), imuOk ? 1 : 0);
+
+  pinMode(PIN_BTN, INPUT_PULLUP);
 
   pinMode(PIN_VIB, OUTPUT);
   setVib(false);
@@ -183,7 +180,7 @@ void loop() {
 
   if (WiFi.status() != WL_CONNECTED) {
     setVib(false);
-    drawScreen(now);
+    showStatus(wand::statusLed(false, hubLink.streaming(), now));
     wifiMulti.run(WIFI_CONNECT_TIMEOUT_MS);
     if (WiFi.status() == WL_CONNECTED) {
       Serial.printf("%s ip=%s\n", wandId, WiFi.localIP().toString().c_str());
@@ -198,7 +195,7 @@ void loop() {
   if (ticker.due(esp_timer_get_time())) sampleAndSend();
   beacon(millis());
   stopVibIfDue();
-  drawScreen(millis());
+  showStatus(wand::statusLed(true, hubLink.streaming(), millis()));
   // Without a yield core 1 spins flat out between 10 ms ticks and drains the 200 mAh battery; FreeRTOS tick is 1 ms.
   delay(1);
 }
