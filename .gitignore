@@ -1,3 +1,8 @@
 .DS_Store
 firmware/.pio/
 firmware/include/secrets.h
+hub/.venv/
+hub/local.toml
+__pycache__/
+.pytest_cache/
+*.egg-info/
