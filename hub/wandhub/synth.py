@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from math import cos, radians, sin
+from collections.abc import Callable
+from math import cos, pi, radians, sin
 
 import numpy as np
 
@@ -67,3 +68,86 @@ def synth_rest(
         btn=btn,
         seed=seed,
     )
+
+
+GESTURES = ("flick_up", "flick_down", "swipe_right", "swipe_left", "double_tap", "circle")
+
+Rates = Callable[[float], tuple[float, float, float]]
+
+
+def synth_motion(
+    duration_s: float,
+    axes: Axes,
+    rates: Rates,
+    tip_acc: Callable[[float], float] = lambda t: 0.0,
+    *,
+    heading_deg: float = 0.0,
+    t0_us: int = 0,
+    seq0: int = 0,
+    seed: int = 0,
+) -> list[Sample]:
+    _, mag = rest_vectors(axes, heading_deg)
+
+    def gyro_at(t):
+        pitch, yaw, roll = rates(t)
+        return pitch * axes.right + yaw * axes.up + roll * axes.tip
+
+    return _frames(
+        _count(duration_s),
+        gyro_at,
+        lambda t: axes.up + tip_acc(t) * axes.tip,
+        mag,
+        t0_us=t0_us,
+        seq0=seq0,
+        btn=True,
+        seed=seed,
+    )
+
+
+def _tap_pulses(t: float) -> float:
+    if 0.10 <= t < 0.14 or 0.40 <= t < 0.44:
+        return 2.5
+    if 0.14 <= t < 0.18 or 0.44 <= t < 0.48:
+        return -1.5
+    return 0.0
+
+
+def _gesture_motion(gesture: str, scale: float, circle_turns: float) -> tuple[float, Rates, Callable[[float], float]]:
+    still = lambda t: 0.0
+    flick = lambda t: 300.0 * scale * sin(pi * t / 0.3)
+    if gesture == "flick_up":
+        return 0.3, lambda t: (flick(t), 0.0, 0.0), still
+    if gesture == "flick_down":
+        return 0.3, lambda t: (-flick(t), 0.0, 0.0), still
+    if gesture == "swipe_left":
+        return 0.3, lambda t: (0.0, flick(t), 0.0), still
+    if gesture == "swipe_right":
+        return 0.3, lambda t: (0.0, -flick(t), 0.0), still
+    if gesture == "circle":
+        w = 2 * pi / 0.8
+        return 0.8 * circle_turns, lambda t: (200.0 * cos(w * t), 200.0 * sin(w * t), 0.0), still
+    if gesture == "double_tap":
+        return 0.6, lambda t: (0.0, 0.0, 0.0), _tap_pulses
+    raise ValueError(f"unknown gesture {gesture!r}")
+
+
+def synth_cast(
+    gesture: str,
+    axes: Axes,
+    *,
+    heading_deg: float = 0.0,
+    t0_us: int = 0,
+    seq0: int = 0,
+    seed: int = 0,
+    scale: float = 1.0,
+    circle_turns: float = 1.0,
+) -> list[Sample]:
+    duration, rates, tip_acc = _gesture_motion(gesture, scale, circle_turns)
+    frames = synth_rest(0.2, axes, heading_deg=heading_deg, t0_us=t0_us, seq0=seq0, seed=seed)
+
+    def after(last: Sample) -> dict:
+        return {"heading_deg": heading_deg, "t0_us": last.t_us + STEP_US, "seq0": last.seq + 1}
+
+    frames += synth_motion(duration, axes, rates, tip_acc, seed=seed + 1, **after(frames[-1]))
+    frames += synth_rest(0.2, axes, seed=seed + 2, **after(frames[-1]))
+    return frames
